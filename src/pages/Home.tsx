@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from 'react';
-import { Play, Tv, Film, Heart, Star, Info, Plus, Check, Flame, Sparkles, Radio } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Play, Tv, Film, Heart, Star, Info, Plus, Check, Flame, Sparkles, Radio, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import VideoPlayer from '../components/VideoPlayer';
+import { supabase } from '../utils/supabase';
 
 interface MediaItem {
   id: string;
@@ -26,8 +27,7 @@ interface HomeProps {
   toggleWatchlist: (id: string) => void;
 }
 
-const MEDIA_DATA: MediaItem[] = [
-  // TV en Vivo
+const MOCK_MEDIA_DATA: MediaItem[] = [
   {
     id: 'tv-1',
     title: 'Deportes Max HD',
@@ -63,7 +63,6 @@ const MEDIA_DATA: MediaItem[] = [
     description: 'Canal premium de películas de acción, suspenso y ciencia ficción sin cortes comerciales.',
     isTrending: true
   },
-  // Películas
   {
     id: 'movie-1',
     title: 'El Camino del Guerrero',
@@ -90,19 +89,6 @@ const MEDIA_DATA: MediaItem[] = [
     description: 'Una tripulación espacial descubre una señal de origen desconocido en los límites del sistema solar que cambiará el destino de la humanidad.',
   },
   {
-    id: 'movie-3',
-    title: 'Aventura en la Selva',
-    category: 'peliculas',
-    genre: 'Aventura',
-    rating: 4.4,
-    year: 2023,
-    duration: '1h 45m',
-    image: 'https://images.unsplash.com/photo-1500485035595-cbe6f645feb1?auto=format&fit=crop&w=600&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4',
-    description: 'Un grupo de exploradores se adentra en el Amazonas en busca de una mítica ciudad de oro perdida en el tiempo.',
-  },
-  // Series
-  {
     id: 'series-1',
     title: 'Imperio de Dinero',
     category: 'series',
@@ -114,27 +100,44 @@ const MEDIA_DATA: MediaItem[] = [
     videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4',
     description: 'En el despiadado mundo de las altas finanzas de Nueva York, un joven analista descubre una conspiración multimillonaria.',
     isTrending: true
-  },
-  {
-    id: 'series-2',
-    title: 'Crónicas del Mañana',
-    category: 'series',
-    genre: 'Fantasía',
-    rating: 4.7,
-    year: 2024,
-    duration: '2 Temporadas',
-    image: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutback.mp4',
-    description: 'Un grupo de jóvenes con habilidades extraordinarias debe unirse para evitar un cataclismo global predicho hace siglos.',
   }
 ];
 
 const Home: React.FC<HomeProps> = ({ activeTab, searchQuery, watchlist, toggleWatchlist }) => {
+  const [mediaData, setMediaData] = useState<MediaItem[]>(MOCK_MEDIA_DATA);
+  const [loading, setLoading] = useState(true);
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
   const [selectedGenre, setSelectedGenre] = useState<string>('Todos');
 
+  useEffect(() => {
+    const fetchMedia = async () => {
+      try {
+        setLoading(true);
+        // Intentamos cargar de la tabla 'media' en Supabase
+        const { data, error } = await supabase
+          .from('media')
+          .select('*');
+
+        if (error) {
+          // Si la tabla no existe aún, usamos los datos de demostración de forma silenciosa
+          setMediaData(MOCK_MEDIA_DATA);
+        } else if (data && data.length > 0) {
+          setMediaData(data as MediaItem[]);
+        } else {
+          setMediaData(MOCK_MEDIA_DATA);
+        }
+      } catch (err) {
+        setMediaData(MOCK_MEDIA_DATA);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchMedia();
+  }, []);
+
   // Filter items based on active tab, search query, and genre
-  const filteredItems = MEDIA_DATA.filter((item) => {
+  const filteredItems = mediaData.filter((item) => {
     // Tab filter
     if (activeTab === 'favoritos') {
       if (!watchlist.includes(item.id)) return false;
@@ -160,15 +163,24 @@ const Home: React.FC<HomeProps> = ({ activeTab, searchQuery, watchlist, toggleWa
   });
 
   // Get unique genres for filter buttons
-  const genres = ['Todos', ...Array.from(new Set(MEDIA_DATA.map(item => item.genre.split(' / ')[0])))];
+  const genres = ['Todos', ...Array.from(new Set(mediaData.map(item => item.genre.split(' / ')[0])))];
 
-  const featuredItem = MEDIA_DATA.find(item => item.isTrending) || MEDIA_DATA[0];
+  const featuredItem = mediaData.find(item => item.isTrending) || mediaData[0];
+
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-10 h-10 text-blue-500 animate-spin" />
+        <p className="text-gray-400 text-sm">Cargando catálogo de streaming...</p>
+      </div>
+    );
+  }
 
   return (
     <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6 pb-24">
       
       {/* Hero Banner (Only on Home/Todos tab and when no search query) */}
-      {activeTab === 'todos' && !searchQuery && (
+      {activeTab === 'todos' && !searchQuery && featuredItem && (
         <div className="relative rounded-3xl overflow-hidden mb-10 bg-gradient-to-r from-gray-950 via-gray-900/80 to-transparent border border-gray-800/50 shadow-2xl">
           <div className="absolute inset-0 bg-gradient-to-t from-gray-950 via-transparent to-transparent z-10"></div>
           <div className="absolute inset-0 bg-gradient-to-r from-gray-950 via-gray-950/60 to-transparent z-10"></div>
